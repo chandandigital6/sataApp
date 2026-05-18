@@ -1,0 +1,52 @@
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+    
+    
+    
+     RewriteEngine On
+
+    ########################################
+    # Redirect www to non-www
+    ########################################
+    RewriteCond %{HTTP_HOST} ^www\.realsatta\.in [NC]
+    RewriteRule ^(.*)$ https://realsatta.in/$1 [L,R=301]
+
+    RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# php -- BEGIN cPanel-generated handler, do not edit
+# Set the “ea-php74” package as the default “PHP” programming language.
+<IfModule mime_module>
+  AddHandler application/x-httpd-ea-php74___lsphp .php .php7 .phtml
+</IfModule>
+# php -- END cPanel-generated handler, do not edit
+
+Redirect 301 /records/25 /records/disawar-satta-king-online-result-info
+
+
+Redirect 301 /records/delhi-matka-satta-king-online-result-info /records/delhi-bazar-satta-king-online-result-info
+Redirect 301 /disawar  /records/disawar-satta-king-online-result-info
+Redirect 301 /records/jaisalmer-satta-king-online-result-info /
+Redirect 301 /records/surat-bazar-satta-king-online-result-info  /
+Redirect 301 /records/gwalior-city-satta-king-online-result-info  /records/gwalior-satta-king-online-result-info 
+
+# DO NOT REMOVE THIS LINE AND THE LINES BELOW IPALLOWID:VGKhSOiVlG
+allow from 187.127.166.222
+# DO NOT REMOVE THIS LINE AND THE LINES ABOVE VGKhSOiVlG:IPALLOWID
+
