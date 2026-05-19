@@ -3,14 +3,9 @@
 namespace App\Support;
 
 use App\Services\PublicFrontCacheService;
+use Illuminate\Support\Facades\Cache;
+use App\Models\Admin\Category;
 
-/**
- * Coalesces public front cache rebuilds to one run per HTTP request (via terminating).
- * Safe to call from observers and controllers in the same request — flags merge.
- *
- * Writes that bypass Eloquent (DB::table, raw SQL, bulk insert) do not fire observers;
- * call runWarmAllNow() or hook the registry after those paths.
- */
 class PublicFrontCacheRefreshRegistry
 {
     private const TERMINATING_BOUND = 'public_front_cache_terminating_scheduled';
@@ -78,36 +73,45 @@ class PublicFrontCacheRefreshRegistry
         });
     }
 
-    private static function runDeferredFlush(): void
-    {
-        $svc = app(PublicFrontCacheService::class);
-
-        if (self::$pendingFullWarm) {
-            self::$pendingFullWarm = false;
-            self::$pendingCategoryIds = [];
-            self::$pendingHomeOnly = false;
-            $svc->warmAll();
-
-            return;
-        }
-
-        $ids = array_values(array_unique(self::$pendingCategoryIds));
+private static function runDeferredFlush(): void
+{
+    if (self::$pendingFullWarm) {
+        self::$pendingFullWarm = false;
         self::$pendingCategoryIds = [];
+        self::$pendingHomeOnly = false;
 
-        if ($ids !== []) {
-            $svc->putHome();
-            $svc->putChart();
-            foreach ($ids as $id) {
-                $svc->putRecordAndYearsForCategory((int) $id);
-            }
-            self::$pendingHomeOnly = false;
+        \Illuminate\Support\Facades\Cache::forget(\App\Services\PublicFrontCacheService::KEY_HOME);
+        \Illuminate\Support\Facades\Cache::forget(\App\Services\PublicFrontCacheService::KEY_CHART);
 
-            return;
-        }
-
-        if (self::$pendingHomeOnly) {
-            self::$pendingHomeOnly = false;
-            $svc->warmHomeOnly();
-        }
+        return;
     }
+
+    $ids = array_values(array_unique(self::$pendingCategoryIds));
+    self::$pendingCategoryIds = [];
+
+    if ($ids !== []) {
+        \Illuminate\Support\Facades\Cache::forget(\App\Services\PublicFrontCacheService::KEY_HOME);
+        \Illuminate\Support\Facades\Cache::forget(\App\Services\PublicFrontCacheService::KEY_CHART);
+
+        foreach ($ids as $id) {
+            $category = \App\Models\Admin\Category::find($id);
+
+            if ($category && !empty($category->url)) {
+                \Illuminate\Support\Facades\Cache::forget(
+                    \App\Services\PublicFrontCacheService::recordCacheKey($category->url)
+                );
+            }
+        }
+
+        self::$pendingHomeOnly = false;
+
+        return;
+    }
+
+    if (self::$pendingHomeOnly) {
+        self::$pendingHomeOnly = false;
+
+        \Illuminate\Support\Facades\Cache::forget(\App\Services\PublicFrontCacheService::KEY_HOME);
+    }
+}
 }

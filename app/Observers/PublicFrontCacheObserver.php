@@ -11,35 +11,40 @@ use App\Models\Admin\Result;
 use App\Models\Admin\TopAdvotisement;
 use App\Services\PublicFrontCacheService;
 use App\Support\PublicFrontCacheRefreshRegistry;
-
+use Illuminate\Database\Eloquent\Model;
 class PublicFrontCacheObserver
 {
-    public function updating(Category $category): void
-    {
-        if ($category->isDirty('url')) {
-            $old = $category->getOriginal('url');
-            if ($old !== null && $old !== '') {
-                app(PublicFrontCacheService::class)->forgetRecordBySlug((string) $old);
-            }
+    public function updating(Model $model): void
+{
+    if (! $model instanceof Category) {
+        return;
+    }
+
+    if ($model->isDirty('url')) {
+        $old = $model->getOriginal('url');
+
+        if (! empty($old)) {
+            app(PublicFrontCacheService::class)->forgetRecordBySlug((string) $old);
         }
     }
+}
 
     /**
      * @param  \Illuminate\Database\Eloquent\Model  $model
      */
     public function saved($model): void
     {
-        if ($model instanceof Result) {
-            PublicFrontCacheRefreshRegistry::addCategoryId((int) $model->category_id);
+        // if ($model instanceof Result) {
+        //     PublicFrontCacheRefreshRegistry::addCategoryId((int) $model->category_id);
 
-            return;
-        }
+        //     return;
+        // }
 
-        if ($model instanceof Category) {
-            PublicFrontCacheRefreshRegistry::addCategoryId((int) $model->id);
+        // if ($model instanceof Category) {
+        //     PublicFrontCacheRefreshRegistry::addCategoryId((int) $model->id);
 
-            return;
-        }
+        //     return;
+        // }
 
         if ($model instanceof Advice
             || $model instanceof Advotisement
@@ -70,8 +75,10 @@ class PublicFrontCacheObserver
         }
     }
 
-    public function restored(Category $category): void
-    {
+   public function restored(Model $model): void
+{
+    if ($model instanceof Category) {
         PublicFrontCacheRefreshRegistry::requestFullWarm();
     }
+}
 }

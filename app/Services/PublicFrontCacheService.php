@@ -15,25 +15,22 @@ use Illuminate\Support\Facades\Cache;
 class PublicFrontCacheService
 {
     public const KEY_HOME = 'front.home';
-
     public const KEY_CHART = 'front.chart';
 
     public const LOCK_HOME = 'homepage-lock';
-
     public const LOCK_CHART = 'chart-page-lock';
 
     public const LOCK_RECORD_PREFIX = 'front.record-lock.';
-
     public const LOCK_YEAR_PREFIX = 'front.year-lock.';
 
     public static function recordCacheKey(string $slug): string
     {
-        return 'front.record.'.md5($slug);
+        return 'front.record.' . md5($slug);
     }
 
     public static function yearCacheKey(int $categoryId, int $year): string
     {
-        return 'front.year.'.$categoryId.'.'.$year;
+        return 'front.year.' . $categoryId . '.' . $year;
     }
 
     public function forgetRecordBySlug(string $slug): void
@@ -41,138 +38,170 @@ class PublicFrontCacheService
         Cache::forget(self::recordCacheKey($slug));
     }
 
-    public function buildHomeData(): array
+    public function buildHomeDataold(): array
     {
-        $gridData = Advotisement::first();
-        $fulldata = FullDetail::first();
-        $advice = Advice::first();
-        $link = Advotise::first();
+        $resultTableService = app(ResultTableService::class);
+        $latestResultService = app(LatestResultService::class);
 
-        $service = new ResultTableService();
-        $topData = TopAdvotisement::first();
-        $data = $service->newTableResult();
-
-        $service = new LatestResultService();
-        $services = $service->currentResult();
-        $nextservices = $service->nextResult();
-
-        $categories = Category::with(['results' => function ($q) {
-            $q->select('id', 'category_id', 'result', 'created_at');
-        }])
+        $categories = Category::query()
+            ->with(['results' => function ($q) {
+                $q->select('id', 'category_id', 'result', 'created_at');
+            }])
+            ->whereIn('section', [1, 2])
             ->orderBy('time', 'ASC')
-            ->where('section', 1)
             ->get();
 
-        $results = collect();
+        $sectionOne = collect();
+        $sectionTwo = collect();
 
         foreach ($categories as $category) {
-
-            $todayResult = $category->todayResult();
-            $lastDayResult = $category->lastDayResult();
-            $latestResult = $category->latestResult();
-
-            $results->push([
+            $row = [
                 'category_id' => $category->id,
                 'title' => ucwords($category->title),
                 'result' => $category->result,
                 'time' => ucwords($category->time),
-                'todayResult' => $todayResult ? $todayResult->result : null,
-                'lastDayResult' => $lastDayResult ? $lastDayResult->result : null,
-                'latestResult' => $latestResult ? $latestResult->result : null,
-            ]);
-        }
+                'todayResult' => optional($category->todayResult())->result,
+                'lastDayResult' => optional($category->lastDayResult())->result,
+                'latestResult' => optional($category->latestResult())->result,
+            ];
 
-        $catesect = Category::with(['results' => function ($q) {
-            $q->select('id', 'category_id', 'result', 'created_at');
-        }])
-            ->orderBy('time', 'ASC')
-            ->where('section', 2)
-            ->get();
-
-        $ressect = collect();
-
-        foreach ($catesect as $category) {
-
-            $todayResult = $category->todayResult();
-            $lastDayResult = $category->lastDayResult();
-            $latestResult = $category->latestResult();
-
-            $ressect->push([
-                'category_id' => $category->id,
-                'title' => ucwords($category->title),
-                'result' => $category->result,
-                'time' => ucwords($category->time),
-                'todayResult' => $todayResult ? $todayResult->result : null,
-                'lastDayResult' => $lastDayResult ? $lastDayResult->result : null,
-                'latestResult' => $latestResult ? $latestResult->result : null,
-            ]);
+            if ((int) $category->section === 1) {
+                $sectionOne->push($row);
+            } else {
+                $sectionTwo->push($row);
+            }
         }
 
         return [
-            'results' => $results,
-            'link' => $link,
-            'data' => $data,
-            'services' => $services,
-            'gridData' => $gridData,
-            'nextservices' => $nextservices,
-            'fulldata' => $fulldata,
-            'topData' => $topData,
-            'advice' => $advice,
-            'ressect' => $ressect,
+            'results' => $sectionOne,
+            'ressect' => $sectionTwo,
+
+            'link' => Advotise::first(),
+            'gridData' => Advotisement::first(),
+            'fulldata' => FullDetail::first(),
+            'advice' => Advice::first(),
+            'topData' => TopAdvotisement::first(),
+
+            'data' => $resultTableService->newTableResult(),
+
+            'services' => $latestResultService->currentResult(),
+            'nextservices' => $latestResultService->nextResult(),
         ];
     }
+
+
+    public function buildHomeData(): array
+{
+    $resultTableService = app(ResultTableService::class);
+    $latestResultService = app(LatestResultService::class);
+
+    $categories = Category::query()
+        ->whereIn('section', [1, 2])
+        ->orderBy('time', 'ASC')
+        ->get();
+
+    $categoryIds = $categories->pluck('id');
+
+    $today = now()->toDateString();
+    $yesterday = now()->subDay()->toDateString();
+
+    $todayResults = Result::query()
+        ->whereIn('category_id', $categoryIds)
+        ->whereDate('created_at', $today)
+        ->latest('created_at')
+        ->get()
+        ->unique('category_id')
+        ->pluck('result', 'category_id');
+
+    $lastDayResults = Result::query()
+        ->whereIn('category_id', $categoryIds)
+        ->whereDate('created_at', $yesterday)
+        ->latest('created_at')
+        ->get()
+        ->unique('category_id')
+        ->pluck('result', 'category_id');
+
+    $latestResults = Result::query()
+        ->whereIn('category_id', $categoryIds)
+        ->latest('created_at')
+        ->get()
+        ->unique('category_id')
+        ->pluck('result', 'category_id');
+
+    $results = collect();
+    $ressect = collect();
+
+    foreach ($categories as $category) {
+        $row = [
+            'category_id' => $category->id,
+            'title' => ucwords($category->title),
+            'result' => $category->result,
+            'time' => ucwords($category->time),
+            'todayResult' => $todayResults[$category->id] ?? null,
+            'lastDayResult' => $lastDayResults[$category->id] ?? null,
+            'latestResult' => $latestResults[$category->id] ?? null,
+        ];
+
+        if ((int) $category->section === 1) {
+            $results->push($row);
+        } else {
+            $ressect->push($row);
+        }
+    }
+
+    return [
+        'results' => $results,
+        'ressect' => $ressect,
+        'link' => Advotise::first(),
+        'data' => $resultTableService->newTableResult(),
+        'services' => $latestResultService->currentResult(),
+        'gridData' => Advotisement::first(),
+        'nextservices' => $latestResultService->nextResult(),
+        'fulldata' => FullDetail::first(),
+        'topData' => TopAdvotisement::first(),
+        'advice' => Advice::first(),
+    ];
+}
+
 
     public function buildChartData(): array
     {
-        $service = new ResultTableService();
-
-        $data = $service->newTableResult();
-        $predata = $service->preTableResult();
-        $presdata = $service->preLastTableResult();
-
-        $service = new LatestResultService();
-        $services = $service->currentResult();
-        $nextservices = $service->nextResult();
+        $resultTableService = app(ResultTableService::class);
+        $latestResultService = app(LatestResultService::class);
 
         return [
-            'data' => $data,
-            'services' => $services,
-            'predata' => $predata,
-            'presdata' => $presdata,
-            'nextservices' => $nextservices,
+            'data' => $resultTableService->newTableResult(),
+            'predata' => $resultTableService->preTableResult(),
+            'presdata' => $resultTableService->preLastTableResult(),
+
+            'services' => $latestResultService->currentResult(),
+            'nextservices' => $latestResultService->nextResult(),
         ];
     }
 
-    /**
-     * @return array{results: mixed, category: Category}|null null if slug unknown
-     */
     public function buildRecordDataBySlug(string $slug): ?array
     {
         $category = Category::where('url', $slug)->first();
+
         if (! $category) {
             return null;
         }
 
-        $service = new ResultService();
-        $results = $service->tableResultById($category->id);
+        $resultService = app(ResultService::class);
 
         return [
-            'results' => $results,
+            'results' => $resultService->tableResultById($category->id),
             'category' => $category,
         ];
     }
 
-    /**
-     * @return array{category: Category, results: mixed, year: int}
-     */
     public function buildYearRecordData(Category $category, int $year): array
     {
-        $services = new ResultService();
-        $results = $services->YearResult($category->id, $year);
+        $resultService = app(ResultService::class);
 
         return [
             'category' => $category,
-            'results' => $results,
+            'results' => $resultService->YearResult($category->id, $year),
             'year' => $year,
         ];
     }
@@ -190,11 +219,12 @@ class PublicFrontCacheService
     public function putRecordBySlug(string $slug): void
     {
         $payload = $this->buildRecordDataBySlug($slug);
+
         if ($payload === null) {
             Cache::forget(self::recordCacheKey($slug));
-
             return;
         }
+
         Cache::forever(self::recordCacheKey($slug), $payload);
     }
 
@@ -208,77 +238,67 @@ class PublicFrontCacheService
 
     public function getOrWarmHome(): array
     {
-        $cachedData = Cache::get(self::KEY_HOME);
-        if ($cachedData !== null) {
-            return $cachedData;
-        }
-
-        Cache::lock(self::LOCK_HOME, 10)->block(5, function () {
-            if (Cache::get(self::KEY_HOME) === null) {
-                $this->putHome();
-            }
-        });
-
-        return Cache::get(self::KEY_HOME) ?? $this->buildHomeData();
+        return $this->rememberForeverWithLock(
+            self::KEY_HOME,
+            self::LOCK_HOME,
+            fn () => $this->buildHomeData()
+        );
     }
 
     public function getOrWarmChart(): array
     {
-        $cachedData = Cache::get(self::KEY_CHART);
-        if ($cachedData !== null) {
-            return $cachedData;
-        }
-
-        Cache::lock(self::LOCK_CHART, 10)->block(5, function () {
-            if (Cache::get(self::KEY_CHART) === null) {
-                $this->putChart();
-            }
-        });
-
-        return Cache::get(self::KEY_CHART) ?? $this->buildChartData();
+        return $this->rememberForeverWithLock(
+            self::KEY_CHART,
+            self::LOCK_CHART,
+            fn () => $this->buildChartData()
+        );
     }
 
     public function getOrWarmRecord(string $slug): ?array
     {
         $key = self::recordCacheKey($slug);
-        $cachedData = Cache::get($key);
-        if ($cachedData !== null) {
-            return $cachedData;
-        }
+        $lockKey = self::LOCK_RECORD_PREFIX . md5($slug);
 
-        $lockKey = self::LOCK_RECORD_PREFIX.md5($slug);
-        Cache::lock($lockKey, 10)->block(5, function () use ($slug, $key) {
-            if (Cache::get($key) === null) {
-                $this->putRecordBySlug($slug);
-            }
-        });
-
-        $data = Cache::get($key);
-
-        return $data ?? $this->buildRecordDataBySlug($slug);
+        return $this->rememberForeverWithLock(
+            $key,
+            $lockKey,
+            fn () => $this->buildRecordDataBySlug($slug)
+        );
     }
 
     public function getOrWarmYearRecord(Category $category, int $year): array
     {
         $key = self::yearCacheKey($category->id, $year);
+        $lockKey = self::LOCK_YEAR_PREFIX . $category->id . '.' . $year;
+
+        return $this->rememberForeverWithLock(
+            $key,
+            $lockKey,
+            fn () => $this->buildYearRecordData($category, $year)
+        );
+    }
+
+    private function rememberForeverWithLock(string $key, string $lockKey, callable $callback): mixed
+    {
         $cachedData = Cache::get($key);
+
         if ($cachedData !== null) {
             return $cachedData;
         }
 
-        $lockKey = self::LOCK_YEAR_PREFIX.$category->id.'.'.$year;
-        Cache::lock($lockKey, 10)->block(5, function () use ($category, $year, $key) {
+        Cache::lock($lockKey, 10)->block(5, function () use ($key, $callback) {
             if (Cache::get($key) === null) {
-                $this->putYearRecord($category, $year);
+                $data = $callback();
+
+                if ($data !== null) {
+                    Cache::forever($key, $data);
+                }
             }
         });
 
-        return Cache::get($key) ?? $this->buildYearRecordData($category, $year);
+        return Cache::get($key) ?? $callback();
     }
 
-    /**
-     * @return int[] years to warm for a category (matches typical nav + DB)
-     */
     public function yearsToWarmForCategory(int $categoryId): array
     {
         $fromDb = Result::query()
@@ -288,11 +308,13 @@ class PublicFrontCacheService
             ->map(fn ($y) => (int) $y)
             ->all();
 
-        $navYears = [];
-        $y = (int) now()->year;
-        for ($i = 0; $i <= 2; $i++) {
-            $navYears[] = $y - $i;
-        }
+        $currentYear = (int) now()->year;
+
+        $navYears = [
+            $currentYear,
+            $currentYear - 1,
+            $currentYear - 2,
+        ];
 
         return array_values(array_unique(array_merge($fromDb, $navYears)));
     }
@@ -300,13 +322,15 @@ class PublicFrontCacheService
     public function putRecordAndYearsForCategory(int $categoryId): void
     {
         $category = Category::find($categoryId);
+
         if (! $category) {
             return;
         }
-        $slug = $category->url ?? '';
-        if ($slug !== '') {
-            $this->putRecordBySlug($slug);
+
+        if (! empty($category->url)) {
+            $this->putRecordBySlug($category->url);
         }
+
         foreach ($this->yearsToWarmForCategory($categoryId) as $year) {
             $this->putYearRecord($category, $year);
         }
@@ -316,6 +340,7 @@ class PublicFrontCacheService
     {
         $this->putHome();
         $this->putChart();
+
         if ($categoryId !== null) {
             $this->putRecordAndYearsForCategory($categoryId);
         }
@@ -331,8 +356,12 @@ class PublicFrontCacheService
         $this->putHome();
         $this->putChart();
 
-        foreach (Category::all() as $category) {
-            $this->putRecordAndYearsForCategory($category->id);
-        }
+        Category::query()
+            ->select('id')
+            ->chunkById(100, function ($categories) {
+                foreach ($categories as $category) {
+                    $this->putRecordAndYearsForCategory($category->id);
+                }
+            });
     }
 }

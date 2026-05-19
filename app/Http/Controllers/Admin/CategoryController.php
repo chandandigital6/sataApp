@@ -6,113 +6,104 @@ use App\Http\Controllers\Admin\Concerns\TriggersPublicCacheRefresh;
 use App\Http\Controllers\Controller;
 use App\Models\Admin\Category;
 use Illuminate\Http\Request;
-use carbon\carbon;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
 
 class CategoryController extends Controller
 {
     use TriggersPublicCacheRefresh;
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(): View
     {
-        $categories=Category::orderBy('order', "ASC")->get();
-        return view('admin.category.index',compact('categories'));
+        $categories = Category::query()
+            ->orderBy('order', 'ASC')
+            ->orderBy('id', 'ASC')
+            ->get();
+
+        return view('admin.category.index', compact('categories'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
         return view('admin.category.category');
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
-        $request->validate([
-            'title' => 'required',
-            'time'        => 'required'
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'time' => ['required'],
+            'section' => ['nullable', 'integer'],
+            'status' => ['nullable'],
         ]);
-        $category= new Category();
-        $category->title=$request->title;
-        $category->time=$request->time;
-        $category->order = (int) Category::count();
-        $category->save();
+
+        $validated['order'] = ((int) Category::max('order')) + 1;
+
+        Category::create($validated);
+
         $this->refreshPublicCacheFull();
 
-        return back()->with("success", "Game Created Successfully");
+        return redirect()
+            ->route('admin.category.index')
+            ->with('success', 'Game Created Successfully');
     }
 
-
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(Category $category)
+    public function edit(Category $category): View
     {
-        return view('admin.category.edit',compact('category'));
+        return view('admin.category.edit', compact('category'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, Category $category)
+    public function update(Request $request, Category $category): RedirectResponse
     {
-        $request->validate([
-            'title' => 'required',
-            'time'        => 'required'
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'time' => ['required'],
+            'section' => ['nullable', 'integer'],
+            'status' => ['nullable'],
         ]);
-        $category->update($request->all());
+
+        $category->update($validated);
+
         $this->refreshPublicCacheFull();
 
-        return redirect()->route('admin.category.index')->with("success", "Game updated Successfully");
+        return redirect()
+            ->route('admin.category.index')
+            ->with('success', 'Game Updated Successfully');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(Category $category)
+    public function destroy(Category $category): RedirectResponse
     {
         $category->delete();
+
         $this->refreshPublicCacheFull();
 
-        return redirect()->route('admin.category.index')->with('success','Game deleted');
+        return redirect()
+            ->route('admin.category.index')
+            ->with('success', 'Game Deleted Successfully');
     }
 
     public function updateOrder(Request $request)
     {
-        if ($request->has('ids')) {
-            $arr = explode(',', $request->ids);
+        $request->validate([
+            'ids' => ['required', 'string'],
+        ]);
 
-            foreach ($arr as $sortOrder => $id) {
-                $category = Category::find($id);
-                $category->order = $sortOrder;
-                $category->save();
-            }
-            $this->refreshPublicCacheFull();
+        $ids = collect(explode(',', $request->ids))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->values();
 
-            return ['success' => true, 'message' => 'Updated'];
+        foreach ($ids as $sortOrder => $id) {
+            Category::where('id', $id)->update([
+                'order' => $sortOrder + 1,
+            ]);
         }
+
+        $this->refreshPublicCacheFull();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Order Updated Successfully',
+        ]);
     }
 }
